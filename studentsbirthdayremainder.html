@@ -1,0 +1,148 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Birthday Alerts</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding:16px; background:#f7f8fa; }
+    .card { background:#fff; padding:12px; border-radius:8px; box-shadow:0 1px 4px rgba(0,0,0,0.06); margin-bottom:12px; }
+    .alerts { display:flex; flex-direction:column; gap:8px; }
+    .alert { padding:10px 12px; border-radius:8px; display:flex; justify-content:space-between; align-items:center; border-left:6px solid #4caf50; background:#f1fbf3; }
+    .alert .left { display:flex; gap:10px; align-items:center; }
+    .alert .name { font-weight:700; }
+    .muted { color:#6b7280; font-size:0.9rem; }
+    button { cursor:pointer; padding:6px 10px; border-radius:6px; border:0; background:#2563eb; color:#fff; }
+    .small { padding:6px 8px; background:#e5e7eb; color:#111; border-radius:6px; border:0; }
+    form { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+    input[type="text"], input[type="date"] { padding:8px; border-radius:6px; border:1px solid #ddd; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h2 style="margin:0 0 8px 0">Student Birthday Reminder</h2>
+    <div class="muted">Automatically finds birthdays happening today and shows alerts below.</div>
+
+    <form id="addForm" onsubmit="return false;">
+      <input id="name" type="text" placeholder="Name" required />
+      <input id="dob" type="date" required />
+      <button id="addBtn" type="button">Add</button>
+      <button id="checkBtn" class="small" type="button">Check Now</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 8px 0">Today's Notifications</h3>
+    <div id="alerts" class="alerts muted">No notifications yet — click "Check Now" or add students.</div>
+  </div>
+
+<script>
+(() => {
+  const STORAGE = 'students_pool_v1';
+  const defaultPool = [
+    { name: 'Surekha', dob: '2005-11-28' },
+    { name: 'Rahul', dob: '2003-05-17' },
+    { name: 'Priya', dob: '2004-11-28' }
+  ];
+
+  const el = id => document.getElementById(id);
+  const alertsEl = el('alerts');
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE);
+      return raw ? JSON.parse(raw) : defaultPool.slice();
+    } catch {
+      return defaultPool.slice();
+    }
+  }
+  function save(list) {
+    localStorage.setItem(STORAGE, JSON.stringify(list));
+  }
+
+  function todayMatches(dobIso) {
+    if (!dobIso) return false;
+    const [y,m,d] = dobIso.split('-').map(Number);
+    const t = new Date();
+    return m === (t.getMonth()+1) && d === t.getDate();
+  }
+
+  function renderAlerts() {
+    const pool = load();
+    const matches = pool.filter(s => todayMatches(s.dob));
+    alertsEl.innerHTML = '';
+    if (matches.length === 0) {
+      alertsEl.classList.add('muted');
+      alertsEl.innerHTML = '<div class="muted">No birthdays today.</div>';
+      return;
+    }
+    alertsEl.classList.remove('muted');
+    matches.forEach((s, idx) => {
+      const a = document.createElement('div');
+      a.className = 'alert';
+      a.innerHTML = `
+        <div class="left">
+          <div class="name">${escapeHtml(s.name)}</div>
+          <div class="muted"> — Born: ${s.dob}</div>
+        </div>
+        <div class="right">
+          <button class="small" data-idx="${idx}">Message</button>
+          <button class="small" data-dismiss="${idx}">Dismiss</button>
+        </div>`;
+      alertsEl.appendChild(a);
+
+      // Message: just opens mailto with a simple message
+      a.querySelector('[data-idx]').addEventListener('click', () => {
+        const subj = encodeURIComponent('Happy Birthday!');
+        const body = encodeURIComponent(`Happy Birthday, ${s.name}! 🎉`);
+        window.open(`mailto:?subject=${subj}&body=${body}`, '_blank');
+      });
+
+      // Dismiss removes this student from today's alerts view only (not from pool)
+      a.querySelector('[data-dismiss]').addEventListener('click', (e) => {
+        e.currentTarget.closest('.alert').remove();
+        if (!alertsEl.querySelector('.alert')) {
+          alertsEl.innerHTML = '<div class="muted">No birthdays today.</div>';
+        }
+      });
+    });
+  }
+
+  // Simple HTML-escape
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // Add student handler
+  el('addBtn').addEventListener('click', () => {
+    const name = el('name').value.trim();
+    const dob = el('dob').value;
+    if (!name || !dob) { alert('Enter name and date'); return; }
+    const pool = load();
+    pool.push({ name, dob });
+    save(pool);
+    el('name').value = '';
+    el('dob').value = '';
+    alert('Student added.');
+  });
+
+  // Manual check button
+  el('checkBtn').addEventListener('click', renderAlerts);
+
+  // Auto-run on load
+  renderAlerts();
+
+  // Optional: re-check at midnight (simple approach)
+  // computes ms until next midnight and sets timeout to re-run renderAlerts once then sets interval 24h
+  (function scheduleMidnight() {
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const ms = next - now;
+    setTimeout(() => { renderAlerts(); setInterval(renderAlerts, 24*60*60*1000); }, ms);
+  })();
+
+})();
+</script>
+
+</body>
+</html>
